@@ -1,0 +1,794 @@
+:root {
+  --ld-border: var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+  --ld-muted: var(--vscode-descriptionForeground, rgba(128, 128, 128, 0.9));
+  --ld-surface: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
+  --ld-hover: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  --ld-accent: var(--vscode-focusBorder, #0078d4);
+  --ld-code-font: var(--vscode-editor-font-family, ui-monospace, Menlo, Consolas, monospace);
+  --ld-highlight: rgba(255, 196, 0, 0.24);
+  --ld-highlight-strong: rgba(255, 196, 0, 0.5);
+  --ld-highlight-line: rgba(230, 170, 0, 0.9);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--vscode-editor-background, #ffffff);
+  color: var(--vscode-foreground, #1f1f1f);
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: var(--vscode-font-size, 13px);
+}
+
+/* Native controls such as checkboxes follow the theme. */
+body.vscode-dark,
+body.vscode-high-contrast:not(.vscode-high-contrast-light) {
+  color-scheme: dark;
+}
+
+body.vscode-light,
+body.vscode-high-contrast-light {
+  color-scheme: light;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* Toolbar */
+
+.ld-toolbar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--ld-border);
+}
+
+.ld-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.ld-toolbar-spacer {
+  flex: 1;
+}
+
+.ld-icon-button,
+.ld-button,
+.ld-link-button,
+.ld-progress,
+.ld-select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.ld-icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  line-height: 1;
+}
+
+.ld-icon-button:hover:not(:disabled),
+.ld-select:hover:not(:disabled),
+.ld-progress:hover {
+  background: var(--ld-hover);
+}
+
+.ld-icon-button.ld-active {
+  background: var(--vscode-toolbar-activeBackground, rgba(128, 128, 128, 0.3));
+}
+
+.ld-icon-button:disabled,
+.ld-select:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+input:focus-visible {
+  outline: 1px solid var(--ld-accent);
+  outline-offset: 0;
+}
+
+.ld-select {
+  padding: 3px 4px;
+  background: var(--vscode-editor-background, #ffffff);
+}
+
+.ld-select-menu {
+  max-width: 6.5em;
+}
+
+.ld-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
+  color: var(--vscode-button-secondaryForeground, inherit);
+}
+
+.ld-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.3));
+}
+
+.ld-button-primary {
+  background: var(--vscode-button-background, #0078d4);
+  color: var(--vscode-button-foreground, #ffffff);
+}
+
+.ld-button-primary:hover {
+  background: var(--vscode-button-hoverBackground, #026ec1);
+}
+
+.ld-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  color: var(--vscode-textLink-foreground, #0066bf);
+}
+
+.ld-link-button:hover {
+  text-decoration: underline;
+}
+
+.ld-count:empty {
+  display: none;
+}
+
+.ld-count {
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ld-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  color: var(--ld-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ld-progress-bar {
+  width: 72px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(128, 128, 128, 0.3);
+  overflow: hidden;
+}
+
+.ld-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--vscode-progressBar-background, #0078d4);
+  transition: width 0.2s ease;
+}
+
+.ld-progress-complete .ld-progress-fill {
+  background: var(--vscode-charts-green, #388a34);
+}
+
+.ld-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 12px;
+  z-index: 20;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--ld-border);
+  border-radius: 6px;
+  background: var(--vscode-editorWidget-background, #f3f3f3);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.ld-input,
+.ld-composer-input {
+  font: inherit;
+  color: var(--vscode-input-foreground, inherit);
+  background: var(--vscode-input-background, rgba(128, 128, 128, 0.08));
+  border: 1px solid var(--vscode-input-border, var(--ld-border));
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.ld-input {
+  width: 260px;
+}
+
+/* Page */
+
+.ld-scroll {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+}
+
+.ld-page {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 28px 28px 30vh;
+}
+
+.ld-doc {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 46rem;
+}
+
+.ld-rail {
+  position: relative;
+  flex: 0 0 300px;
+}
+
+.ld-rail.ld-rail-empty,
+.ld-comments-hidden .ld-rail {
+  display: none;
+}
+
+.ld-bubble {
+  position: absolute;
+  z-index: 10;
+  border-radius: 5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  background: var(--vscode-editor-background, #ffffff);
+}
+
+/* Document */
+
+.ld-prose {
+  position: relative;
+  outline: none;
+  color: var(--vscode-editor-foreground, #1f1f1f);
+  font-size: calc(var(--vscode-font-size, 13px) + 1.5px);
+  line-height: 1.65;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+}
+
+.ld-prose [contenteditable='false'] {
+  white-space: normal;
+}
+
+.ld-prose > :first-child {
+  margin-top: 0;
+}
+
+.ld-prose p {
+  margin: 0 0 0.85em;
+}
+
+.ld-prose h1,
+.ld-prose h2,
+.ld-prose h3,
+.ld-prose h4,
+.ld-prose h5,
+.ld-prose h6 {
+  margin: 1.5em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ld-prose h1 {
+  font-size: 1.9em;
+}
+
+.ld-prose h2 {
+  font-size: 1.45em;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid var(--ld-border);
+}
+
+.ld-prose h3 {
+  font-size: 1.2em;
+}
+
+.ld-prose h4,
+.ld-prose h5,
+.ld-prose h6 {
+  font-size: 1em;
+}
+
+.ld-prose a {
+  color: var(--vscode-textLink-foreground, #0066bf);
+  cursor: text;
+}
+
+.ld-prose ul,
+.ld-prose ol {
+  margin: 0 0 0.85em;
+  padding-left: 1.6em;
+}
+
+.ld-prose li p {
+  margin: 0;
+}
+
+.ld-prose li ul,
+.ld-prose li ol {
+  margin-bottom: 0;
+}
+
+.ld-prose li + li {
+  margin-top: 0.2em;
+}
+
+.ld-prose ul[data-type='taskList'] {
+  padding-left: 0.2em;
+  list-style: none;
+}
+
+.ld-prose ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55em;
+}
+
+.ld-prose ul[data-type='taskList'] > li > label {
+  flex: 0 0 auto;
+  margin-top: 0.28em;
+  user-select: none;
+}
+
+.ld-prose ul[data-type='taskList'] > li > label input {
+  margin: 0;
+  width: 1.05em;
+  height: 1.05em;
+  accent-color: var(--vscode-progressBar-background, #0078d4);
+  cursor: pointer;
+}
+
+.ld-prose ul[data-type='taskList'] > li > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ld-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
+  color: var(--ld-muted);
+  text-decoration: line-through;
+}
+
+.ld-prose blockquote {
+  margin: 0 0 0.85em;
+  padding: 0.1em 1em;
+  border-left: 3px solid var(--vscode-textBlockQuote-border, rgba(128, 128, 128, 0.5));
+  color: var(--ld-muted);
+}
+
+.ld-prose code {
+  font-family: var(--ld-code-font);
+  font-size: 0.9em;
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.16));
+}
+
+.ld-prose pre {
+  margin: 0 0 0.85em;
+  padding: 0.75em 1em;
+  border-radius: 5px;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.12));
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.45;
+}
+
+.ld-prose pre code {
+  padding: 0;
+  background: none;
+  font-size: 0.88em;
+}
+
+.ld-prose pre.ld-raw-block {
+  position: relative;
+  padding-top: 1.9em;
+  border: 1px dashed var(--ld-border);
+  background: none;
+  white-space: pre-wrap;
+}
+
+.ld-prose pre.ld-raw-block::before {
+  position: absolute;
+  top: 0.4em;
+  left: 1em;
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: 0.75em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ld-muted);
+  content: 'Markdown source';
+}
+
+.ld-prose pre.ld-raw-block[data-raw-block='frontmatter']::before {
+  content: 'Front matter';
+}
+
+.ld-prose pre.ld-raw-block[data-raw-block='html']::before {
+  content: 'HTML';
+}
+
+.ld-prose hr {
+  margin: 1.6em 0;
+  border: none;
+  border-top: 1px solid var(--ld-border);
+}
+
+.ld-prose hr.ProseMirror-selectednode {
+  border-top-color: var(--ld-accent);
+}
+
+.ld-prose img {
+  max-width: 100%;
+}
+
+.ld-prose img.ProseMirror-selectednode {
+  outline: 2px solid var(--ld-accent);
+}
+
+.ld-prose .tableWrapper {
+  margin: 0 0 0.85em;
+  overflow-x: auto;
+}
+
+.ld-prose table {
+  border-collapse: collapse;
+  min-width: 50%;
+}
+
+.ld-prose th,
+.ld-prose td {
+  position: relative;
+  padding: 0.35em 0.75em;
+  border: 1px solid var(--ld-border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.ld-prose th {
+  font-weight: 600;
+  background: var(--ld-surface);
+}
+
+.ld-prose th > p,
+.ld-prose td > p {
+  margin: 0;
+}
+
+.ld-prose .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  background: var(--vscode-editor-selectionBackground, rgba(0, 120, 212, 0.2));
+  pointer-events: none;
+  content: '';
+}
+
+.ld-prose p.is-editor-empty:first-child::before {
+  float: left;
+  height: 0;
+  color: var(--ld-muted);
+  pointer-events: none;
+  content: attr(data-placeholder);
+}
+
+.ld-prose .ProseMirror-gapcursor {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+
+.ld-prose .ProseMirror-gapcursor::after {
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 20px;
+  border-top: 1px solid currentColor;
+  animation: ld-blink 1.1s steps(2, start) infinite;
+  content: '';
+}
+
+.ld-prose.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+@keyframes ld-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.ld-thread {
+  background: var(--ld-highlight);
+  border-bottom: 2px solid var(--ld-highlight-line);
+  cursor: pointer;
+}
+
+.ld-thread-active {
+  background: var(--ld-highlight-strong);
+}
+
+/* Comments */
+
+.ld-rail-header {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 0;
+  font-size: 0.9em;
+}
+
+.ld-rail-list {
+  position: relative;
+}
+
+.ld-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--ld-border);
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background, #f8f8f8);
+  font-size: 0.95em;
+  cursor: pointer;
+  transition:
+    top 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.ld-card-active {
+  z-index: 2;
+  border-color: var(--ld-highlight-line);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  cursor: default;
+}
+
+.ld-card-resolved {
+  opacity: 0.7;
+}
+
+.ld-card-actions {
+  float: right;
+  display: flex;
+  gap: 2px;
+  margin: -4px -6px 0 6px;
+  opacity: 0;
+}
+
+.ld-card:hover .ld-card-actions,
+.ld-card-active .ld-card-actions,
+.ld-card-actions:focus-within {
+  opacity: 1;
+}
+
+.ld-card-quote {
+  margin: 0 0 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--ld-highlight-line);
+  color: var(--ld-muted);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.ld-comment + .ld-comment,
+.ld-card-more + .ld-comment {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ld-border);
+}
+
+.ld-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+
+.ld-comment-author {
+  font-weight: 600;
+}
+
+.ld-comment-time,
+.ld-card-more {
+  color: var(--ld-muted);
+  font-size: 0.9em;
+}
+
+.ld-card-more {
+  margin-top: 6px;
+}
+
+.ld-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.ld-markdown {
+  white-space: normal;
+}
+
+.ld-markdown > :first-child {
+  margin-top: 0;
+}
+
+.ld-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.ld-markdown p,
+.ld-markdown ul,
+.ld-markdown ol,
+.ld-markdown pre {
+  margin: 0 0 0.5em;
+}
+
+.ld-markdown ul,
+.ld-markdown ol {
+  padding-left: 1.3em;
+}
+
+.ld-markdown code {
+  font-family: var(--ld-code-font);
+  font-size: 0.9em;
+  padding: 0.05em 0.25em;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.18);
+}
+
+.ld-markdown pre {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.14);
+  overflow-x: auto;
+}
+
+.ld-markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.ld-markdown a {
+  color: var(--vscode-textLink-foreground, #0066bf);
+}
+
+.ld-thinking {
+  color: var(--ld-muted);
+  animation: ld-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ld-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ld-edits {
+  margin-top: 6px;
+  color: var(--ld-muted);
+  font-size: 0.92em;
+}
+
+.ld-edits summary {
+  cursor: pointer;
+}
+
+.ld-edit {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.1);
+  font-family: var(--ld-code-font);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ld-edit del,
+.ld-edit ins {
+  display: block;
+  text-decoration: none;
+}
+
+.ld-edit del {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, #ad0707);
+}
+
+.ld-edit ins {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #2f7d32);
+}
+
+.ld-edit del::before {
+  content: '− ';
+}
+
+.ld-edit ins::before {
+  content: '+ ';
+}
+
+.ld-card-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--vscode-errorForeground, #c72e0f);
+}
+
+.ld-composer {
+  margin-top: 10px;
+}
+
+.ld-composer-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.3em;
+  max-height: 12em;
+  resize: none;
+  line-height: 1.4;
+}
+
+.ld-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@media (max-width: 760px) {
+  .ld-page {
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 16px 20vh;
+  }
+
+  .ld-rail {
+    flex: 0 0 auto;
+  }
+
+  .ld-card {
+    position: static;
+    margin-bottom: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-card,
+  .ld-progress-fill {
+    transition: none;
+  }
+
+  .ld-thinking {
+    animation: none;
+  }
+}

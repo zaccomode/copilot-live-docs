@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Docs harness</title>
+  <link rel="stylesheet" href="/webview/codicon.css">
+  <link rel="stylesheet" href="/webview/main.css">
+  <style>
+    /* A stand-in for the theme variables VS Code provides to webviews. */
+    body { --vscode-font-size: 13px; }
+    body.dark {
+      --vscode-editor-background: #1f1f1f; --vscode-editor-foreground: #cccccc; --vscode-foreground: #cccccc;
+      --vscode-editorWidget-background: #252526; --vscode-widget-border: #3c3c3c;
+      --vscode-descriptionForeground: #9d9d9d; --vscode-textLink-foreground: #4daafc;
+      --vscode-button-background: #0078d4; --vscode-button-foreground: #ffffff;
+      --vscode-button-secondaryBackground: #313131; --vscode-button-secondaryForeground: #cccccc;
+      --vscode-input-background: #313131; --vscode-input-foreground: #cccccc;
+      --vscode-errorForeground: #f85149; color-scheme: dark;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>
+    // Plays the part of the extension host so the editor can be tried in a browser.
+    const sample = `---
+title: Release plan
+---
+
+# Release plan
+
+Ship the **new API** by March. See the [spec](https://example.com/spec) and \`config.release_date\`.
+
+## Tasks
+
+- [x] Draft the design
+- [ ] Review with the team
+  - [ ] Follow up on comments
+- [ ] Ship it
+
+## Notes
+
+> Keep the old endpoint alive for one release.
+
+| Area | Owner | State |
+|------|-------|-------|
+| API  | Sam   | done  |
+| Docs | Lee   | open  |
+
+\`\`\`ts
+const releaseDate = config.release_date
+\`\`\`
+
+<details>
+<summary>Background</summary>
+</details>
+`
+    const params = new URLSearchParams(location.search)
+    document.body.classList.toggle('dark', params.get('theme') === 'dark')
+    document.body.classList.add(params.get('theme') === 'dark' ? 'vscode-dark' : 'vscode-light')
+    const state = { text: params.has('empty') ? '' : sample, version: 1, threads: [], log: [] }
+    const send = (message) => window.postMessage(message, '*')
+    const id = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`
+    const comment = (kind, name, body, extra = {}) => ({
+      id: id('c'), author: { kind, name }, body, createdAt: new Date().toISOString(), ...extra,
+    })
+    const pushThreads = () => send({ type: 'threads', threads: structuredClone(state.threads) })
+    const setText = (text, ack) => {
+      state.text = text
+      state.version += 1
+      send({ type: 'sync', text, version: state.version, ...(ack === undefined ? {} : { ack }) })
+    }
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    async function fakeCopilot(threadId) {
+      const thread = state.threads.find((candidate) => candidate.id === threadId)
+      const request = thread.comments.at(-1).body
+      send({ type: 'stream', threadId, phase: 'start' })
+      await sleep(500)
+      if (/fail/i.test(request)) {
+        send({ type: 'stream', threadId, phase: 'error', text: 'No Copilot model is available. Check that GitHub Copilot is installed and signed in.' })
+        return
+      }
+      const edits = []
+      let reply = 'The plan targets **March**; the spec link has the details.'
+      if (/april/i.test(request) && state.text.includes('by March')) {
+        setText(state.text.replace('by March', 'by April'))
+        edits.push({ before: 'by March', after: 'by April' })
+        reply = 'Moved the date to April.'
+      }
+      for (const word of reply.split(/(?<= )/)) {
+        send({ type: 'stream', threadId, phase: 'delta', text: word })
+        await sleep(60)
+      }
+      thread.comments.push(comment('copilot', 'Copilot', reply, edits.length ? { edits } : {}))
+      pushThreads()
+      send({ type: 'stream', threadId, phase: 'end' })
+    }
+
+    function handle(message) {
+      state.log.push(message)
+      switch (message.type) {
+        case 'ready':
+          send({ type: 'init', sessionId: 'harness', text: state.text, version: state.version, threads: [], resourceBase: '/assets', debug: true })
+          break
+        case 'edit':
+          setText(message.text, message.id)
+          break
+        case 'createThread': {
+          const thread = { id: id('t'), anchor: message.anchor, status: 'open', createdAt: new Date().toISOString(), comments: [comment('human', 'Isaac', message.body)] }
+          state.threads.push(thread)
+          pushThreads()
+          if (message.askCopilot) fakeCopilot(thread.id)
+          break
+        }
+        case 'reply':
+          state.threads.find((thread) => thread.id === message.threadId).comments.push(comment('human', 'Isaac', message.body))
+          pushThreads()
+          if (message.askCopilot) fakeCopilot(message.threadId)
+          break
+        case 'askCopilot':
+          fakeCopilot(message.threadId)
+          break
+        case 'setResolved':
+          state.threads.find((thread) => thread.id === message.threadId).status = message.resolved ? 'resolved' : 'open'
+          pushThreads()
+          break
+        case 'deleteThread':
+          state.threads = state.threads.filter((thread) => thread.id !== message.threadId)
+          pushThreads()
+          break
+        case 'flush':
+          break
+        case 'reanchor':
+          for (const { threadId, anchor } of message.anchors) {
+            state.threads.find((thread) => thread.id === threadId).anchor = anchor
+          }
+          pushThreads()
+          break
+      }
+    }
+
+    window.acquireVsCodeApi = () => ({ postMessage: (message) => setTimeout(() => handle(structuredClone(message)), 0) })
+    window.harness = {
+      state,
+      /** Changes the document from outside the editor, as Copilot or a text editor would. */
+      externalEdit: (change) => setText(change(state.text)),
+      debug: (action) => new Promise((resolve) => {
+        const debugId = Math.floor(Math.random() * 1e9)
+        const timer = setInterval(() => {
+          const answer = state.log.find((entry) => entry.type === 'debugResult' && entry.id === debugId)
+          if (answer) { clearInterval(timer); resolve(answer.result) }
+        }, 20)
+        send({ type: 'debug', id: debugId, ...action })
+      }),
+    }
+  </script>
+  <script src="/webview/main.js"></script>
+</body>
+</html>

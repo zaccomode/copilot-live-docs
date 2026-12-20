@@ -1,0 +1,347 @@
+{
+  "name": "copilot-live-docs",
+  "displayName": "Live Docs",
+  "description": "A rich Markdown editor that you and GitHub Copilot work in together: comment on a passage to ask Copilot about it, and track work with task lists Copilot can tick off.",
+  "version": "0.1.0",
+  "publisher": "live-docs",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "markdown",
+    "wysiwyg",
+    "copilot",
+    "comments",
+    "tasks"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "liveDocs.editor",
+        "displayName": "Live Docs",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          },
+          {
+            "filenamePattern": "*.markdown"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "liveDocs.addComment",
+        "title": "Add Comment",
+        "category": "Live Docs",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "liveDocs.toggleComments",
+        "title": "Show or Hide Comments",
+        "category": "Live Docs",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "liveDocs.open",
+        "title": "Open in Live Docs",
+        "category": "Live Docs",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "liveDocs.openAsText",
+        "title": "Open as Markdown Source",
+        "category": "Live Docs",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "liveDocs.newDocument",
+        "title": "New Document",
+        "category": "Live Docs"
+      },
+      {
+        "command": "liveDocs.addCopilotInstructions",
+        "title": "Add Copilot Instructions to Workspace",
+        "category": "Live Docs"
+      }
+    ],
+    "menus": {
+      "webview/context": [
+        {
+          "command": "liveDocs.addComment",
+          "when": "activeCustomEditorId == 'liveDocs.editor' && liveDocsHasSelection",
+          "group": "0_liveDocs@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "liveDocs.open",
+          "when": "resourceLangId == markdown && activeCustomEditorId != 'liveDocs.editor'",
+          "group": "navigation"
+        },
+        {
+          "command": "liveDocs.openAsText",
+          "when": "activeCustomEditorId == 'liveDocs.editor'",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "liveDocs.open",
+          "when": "resourceLangId == markdown",
+          "group": "navigation@90"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "liveDocs.addComment",
+          "when": "activeCustomEditorId == 'liveDocs.editor'"
+        },
+        {
+          "command": "liveDocs.toggleComments",
+          "when": "activeCustomEditorId == 'liveDocs.editor'"
+        },
+        {
+          "command": "liveDocs.openAsText",
+          "when": "activeCustomEditorId == 'liveDocs.editor'"
+        },
+        {
+          "command": "liveDocs.open",
+          "when": "resourceLangId == markdown"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "liveDocs.addComment",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m",
+        "when": "activeCustomEditorId == 'liveDocs.editor'"
+      }
+    ],
+    "configuration": {
+      "title": "Live Docs",
+      "properties": {
+        "liveDocs.authorName": {
+          "type": "string",
+          "default": "",
+          "description": "Name shown on your comments. Defaults to your Git user name."
+        },
+        "liveDocs.copilot.modelFamily": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Copilot model family used to answer comments, for example `gpt-4o`. Leave empty to use the first model Copilot offers."
+        }
+      }
+    },
+    "languageModelTools": [
+      {
+        "name": "liveDocs_listTasks",
+        "displayName": "List Live Docs Tasks",
+        "toolReferenceName": "liveDocsTasks",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(tasklist)",
+        "userDescription": "List the task list items in a Markdown document and how many are done.",
+        "modelDescription": "Lists the task list items (`- [ ]` and `- [x]`) in a Markdown document, with the line number, state and section heading of each, and how many are done. Use it to see what work a plan or checklist document still has open before you start, and to get line numbers for liveDocs_setTasks.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Path of the Markdown document, relative to the workspace folder or absolute."
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      },
+      {
+        "name": "liveDocs_setTasks",
+        "displayName": "Tick Live Docs Tasks",
+        "toolReferenceName": "liveDocsSetTasks",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(check)",
+        "userDescription": "Tick or untick task list items in a Markdown document.",
+        "modelDescription": "Ticks or unticks task list items in a Markdown document and returns the updated list. Use it to record progress as soon as you complete a step that the document tracks; it changes only the checkbox, so prefer it to editing the file by hand. Identify each task by its line number from liveDocs_listTasks, or by its text if that is unique.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Path of the Markdown document, relative to the workspace folder or absolute."
+            },
+            "tasks": {
+              "type": "array",
+              "description": "The tasks to change.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "number",
+                    "description": "Line number of the task, as given by liveDocs_listTasks."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Text of the task, used when no line is given. It must match exactly one task."
+                  },
+                  "checked": {
+                    "type": "boolean",
+                    "description": "true to tick the task, false to untick it."
+                  }
+                },
+                "required": [
+                  "checked"
+                ]
+              }
+            }
+          },
+          "required": [
+            "path",
+            "tasks"
+          ]
+        }
+      },
+      {
+        "name": "liveDocs_listThreads",
+        "displayName": "List Live Docs Comments",
+        "toolReferenceName": "liveDocsComments",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(comment-discussion)",
+        "userDescription": "Read the comment threads people have left on a Markdown document.",
+        "modelDescription": "Lists the comment threads people have left on passages of a Markdown document in the Live Docs editor: each thread's id, the text it is attached to, the line that text is on, and every comment. Comments are often requests or questions for you, so check for open threads before working from a document. Resolved threads are left out unless includeResolved is true.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Path of the Markdown document, relative to the workspace folder or absolute."
+            },
+            "includeResolved": {
+              "type": "boolean",
+              "description": "Also list threads that have been resolved. Defaults to false."
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      },
+      {
+        "name": "liveDocs_replyToThread",
+        "displayName": "Reply to Live Docs Comment",
+        "toolReferenceName": "liveDocsReply",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(reply)",
+        "userDescription": "Reply to a comment thread on a Markdown document.",
+        "modelDescription": "Adds a reply to a comment thread on a Markdown document, shown to the user beside the passage. Use it to answer a question in a thread or to say briefly what you did about a request. Set resolve to true only when the request is fully dealt with. Get the thread id from liveDocs_listThreads.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Path of the Markdown document, relative to the workspace folder or absolute."
+            },
+            "threadId": {
+              "type": "string",
+              "description": "Id of the thread, from liveDocs_listThreads."
+            },
+            "body": {
+              "type": "string",
+              "description": "The reply, in Markdown. Keep it short."
+            },
+            "resolve": {
+              "type": "boolean",
+              "description": "Also mark the thread resolved. Defaults to false."
+            }
+          },
+          "required": [
+            "path",
+            "threadId",
+            "body"
+          ]
+        }
+      },
+      {
+        "name": "liveDocs_resolveThread",
+        "displayName": "Resolve Live Docs Comment",
+        "toolReferenceName": "liveDocsResolve",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(pass)",
+        "userDescription": "Resolve or reopen a comment thread on a Markdown document.",
+        "modelDescription": "Marks a comment thread on a Markdown document as resolved, or reopens it when resolved is false. Resolve a thread only when what it asks for is done. Get the thread id from liveDocs_listThreads.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Path of the Markdown document, relative to the workspace folder or absolute."
+            },
+            "threadId": {
+              "type": "string",
+              "description": "Id of the thread, from liveDocs_listThreads."
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "false to reopen the thread. Defaults to true."
+            }
+          },
+          "required": [
+            "path",
+            "threadId"
+          ]
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "node scripts/build.mjs && node scripts/run-e2e.mjs",
+    "test:ui": "node scripts/build.mjs && node scripts/run-ui.mjs",
+    "harness": "node scripts/build.mjs && node scripts/harness-server.mjs",
+    "package": "node scripts/build.mjs --production && vsce package --no-dependencies"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "~1.100.0",
+    "@vscode/codicons": "0.0.46-24",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "dompurify": "^3.5.1",
+    "esbuild": "^0.28.2",
+    "marked": "^17.0.6",
+    "node-diff3": "^4.0.0",
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
