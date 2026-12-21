@@ -5,7 +5,7 @@ import type { DebugAction } from '../shared/protocol.ts'
 import type { ChatOpener } from './chatHandoff.ts'
 import { LiveDocEditorProvider } from './editorProvider.ts'
 import { chooseModel, ThreadAgent, type ModelSelector } from './threadAgent.ts'
-import { threadFileUri, ThreadStores } from './threadStore.ts'
+import { ThreadStores } from './threadStore.ts'
 import { registerTools } from './tools.ts'
 
 const INSTRUCTIONS_PATH = ['.github', 'instructions', 'live-docs.instructions.md'] as const
@@ -19,7 +19,7 @@ Plans, specs and task lists in this workspace are Markdown documents that people
 - When you finish a step that a document tracks as a task list item, tick it with the \`liveDocs_setTasks\` tool. Use \`liveDocs_listTasks\` to see what is still open.
 - Edit the document's Markdown directly for anything else, such as adding tasks or updating a section. Keep its existing structure.
 - People leave comments on passages of a document. Before working from a document, check \`liveDocs_listThreads\` for open comments, act on them, and answer with \`liveDocs_replyToThread\`. Resolve a thread only when what it asks for is fully done.
-- Do not edit files under \`.livedocs/\`. They hold the comments and are managed by the tools.
+- If the workspace has a \`.livedocs/\` folder, do not edit it. It holds the comments and is managed by the tools.
 `
 
 /** What tests use to drive the editor. Only returned when running under the test host. */
@@ -89,7 +89,7 @@ async function addCopilotInstructions(): Promise<void> {
 }
 
 export function activate(context: vscode.ExtensionContext): TestApi | undefined {
-  const stores = new ThreadStores()
+  const stores = new ThreadStores({ workspace: context.storageUri, global: context.globalStorageUri })
   const agent = new ThreadAgent()
   const provider = new LiveDocEditorProvider(context, stores, agent)
   void authorName().then((name) => provider.setAuthorName(name))
@@ -139,7 +139,7 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
       void provider.refreshModel()
     },
     setChatOpener: (opener) => provider.setChatOpener(opener),
-    threadFile: threadFileUri,
+    threadFile: (uri) => stores.fileFor(uri),
   }
 }
 

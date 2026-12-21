@@ -198,13 +198,18 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
-    'stores comment threads beside the workspace and exposes them to tools',
+    'keeps comment threads out of the workspace and exposes them to tools',
     async () => {
       const { uri, document } = await createDocument('threads.md', PLAN)
       await editor(uri, { action: 'comment', quote: 'new API', body: 'Which version is this?', askCopilot: false })
       const [thread] = await until(() => readThreads(uri), (threads) => threads.length === 1, 'the thread to be saved')
       assert.ok(thread)
-      assert.equal(api.threadFile(uri).path.endsWith('/.livedocs/threads/threads.md.json'), true)
+      assert.equal(api.threadFile(uri).path.startsWith(`${folder.path}/`), false, 'the thread file is outside the workspace')
+      assert.deepEqual(
+        (await vscode.workspace.fs.readDirectory(folder)).map(([name]) => name).filter((name) => name.startsWith('.')),
+        [],
+        'nothing is added to the workspace',
+      )
       assert.equal(thread.anchor.exact, 'new API')
       assert.equal(thread.comments[0]?.body, 'Which version is this?')
       assert.equal(document.getText(), PLAN, 'commenting does not change the document')
@@ -318,6 +323,37 @@ const tests: [string, () => Promise<void>][] = [
       await new Promise((resolve) => setTimeout(resolve, 300))
       assert.equal(threads[0]?.comments.length, 1)
       assert.equal((await readThreads(uri))[0]?.comments.length, 1)
+    },
+  ],
+  [
+    'keeps comments in the workspace when the setting asks for it',
+    async () => {
+      const { uri } = await createDocument('shared.md', PLAN)
+      await editor(uri, { action: 'comment', quote: 'new API', body: 'Private note.', askCopilot: false })
+      await until(() => readThreads(uri), (threads) => threads.length === 1, 'the thread to be saved')
+      const local = api.threadFile(uri)
+
+      const settings = vscode.workspace.getConfiguration('liveDocs')
+      await settings.update('comments.storage', 'workspace', vscode.ConfigurationTarget.Workspace)
+      try {
+        assert.equal(
+          api.threadFile(uri).toString(),
+          vscode.Uri.joinPath(folder, '.livedocs', 'threads', 'shared.md.json').toString(),
+        )
+        // Each place keeps its own comments: nothing is moved.
+        await until(() => editor(uri, { action: 'state' }), (state) => state.threads.length === 0, "the workspace's comments to show")
+        await editor(uri, { action: 'comment', quote: 'old endpoint', body: 'Shared note.', askCopilot: false })
+        await until(() => readThreads(uri), (threads) => threads[0]?.comments[0]?.body === 'Shared note.', 'the thread to be saved in the workspace')
+        const kept = JSON.parse(decoder.decode(await vscode.workspace.fs.readFile(local))) as ThreadFile
+        assert.equal(kept.threads[0]?.comments[0]?.body, 'Private note.')
+      } finally {
+        await settings.update('comments.storage', undefined, vscode.ConfigurationTarget.Workspace)
+      }
+      await until(
+        () => editor(uri, { action: 'state' }),
+        (state) => state.threads.length === 1 && state.threads[0]?.text === 'new API',
+        'the local comments to come back',
+      )
     },
   ],
   [
@@ -450,6 +486,8 @@ export async function run(): Promise<void> {
     } catch (error) {
       failures.push(name)
       console.error(`  ✗ ${name}\n${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
+      // Commands such as undo go to whatever has the focus, so a failure is easier to explain with this.
+      console.error(`  window: ${JSON.stringify(vscode.window.state)}, tab: ${vscode.window.tabGroups.activeTabGroup.activeTab?.label}`)
     }
     await vscode.commands.executeCommand('workbench.action.closeAllEditors')
   }

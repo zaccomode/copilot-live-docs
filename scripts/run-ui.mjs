@@ -3,7 +3,7 @@
 // Set LIVE_DOCS_VSIX to a packaged .vsix to check the installed extension instead of the working tree.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath } from '@vscode/test-electron'
@@ -180,12 +180,24 @@ try {
 
   await page.keyboard.type('Is March realistic?')
   await frame.getByRole('button', { name: 'Add as a comment without asking Copilot' }).click()
-  const threadFile = join(workspace, '.livedocs', 'threads', 'plan.md.json')
-  const threads = await retry('the thread file', async () => JSON.parse(await readFile(threadFile, 'utf8')).threads)
+  // By default comments go to VS Code's storage for the workspace, not into the workspace.
+  const threads = await retry('the thread file', async () => {
+    const storage = join(userData, 'User', 'workspaceStorage')
+    for (const entry of await readdir(storage)) {
+      const folder = join(storage, entry, 'live-docs.copilot-live-docs', 'threads')
+      for (const name of await readdir(folder).catch(() => [])) {
+        if (name.startsWith('plan.md-')) {
+          return JSON.parse(await readFile(join(folder, name), 'utf8')).threads
+        }
+      }
+    }
+    return null
+  })
+  assert.deepEqual((await readdir(workspace)).sort(), ['assets', 'plan.md'], 'nothing is added to the workspace')
   assert.equal(threads[0].anchor.exact, 'Ship the new API by March.')
   assert.equal(threads[0].comments[0].body, 'Is March realistic?')
   assert.equal(await frame.locator('.ld-thread').first().textContent(), 'Ship the new API by March.')
-  console.log('  ✓ the comment is saved and its passage is highlighted')
+  console.log('  ✓ the comment is saved outside the workspace and its passage is highlighted')
 
   // The keyboard shortcut, and a comment box that is abandoned by going to another thread.
   const heading = frame.locator('.ld-prose h1')

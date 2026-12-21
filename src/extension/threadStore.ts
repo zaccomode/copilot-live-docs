@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import * as vscode from 'vscode'
 import type { Anchor } from '../shared/anchor.ts'
 import { parseThreadFile, serializeThreadFile, type Author, type Comment, type Thread } from '../shared/threads.ts'
@@ -6,25 +6,42 @@ import { parseThreadFile, serializeThreadFile, type Author, type Comment, type T
 const decoder = new TextDecoder()
 const encoder = new TextEncoder()
 
+const STORAGE_SETTING = 'comments.storage'
+
+/** The folders VS Code gives the extension for its own data. */
+export interface StorageRoots {
+  /** For the open workspace. Undefined when no workspace is open. */
+  workspace: vscode.Uri | undefined
+  /** For this machine, whatever is open. */
+  global: vscode.Uri
+}
+
 /**
- * Where a document's threads are kept: under `.livedocs/threads` in its
- * workspace folder, or beside the file when it is outside the workspace.
+ * Where a document's threads are kept. By default that is VS Code's own
+ * storage, so nothing is added to the workspace. With `liveDocs.comments.storage`
+ * set to `workspace` it is `.livedocs/threads` in the document's workspace
+ * folder (or beside a document that is outside the workspace), where the
+ * threads can be committed and shared.
  */
-export function threadFileUri(document: vscode.Uri): vscode.Uri {
+export function threadFileUri(document: vscode.Uri, roots: StorageRoots): vscode.Uri {
   const folder = vscode.workspace.getWorkspaceFolder(document)
-  if (folder) {
-    const relative = document.path.slice(folder.uri.path.length).replace(/^\//, '')
-    return vscode.Uri.joinPath(folder.uri, '.livedocs', 'threads', `${relative}.json`)
-  }
   const name = document.path.slice(document.path.lastIndexOf('/') + 1)
-  return vscode.Uri.joinPath(document, '..', `.${name}.threads.json`)
+  if (vscode.workspace.getConfiguration('liveDocs', document).get<string>(STORAGE_SETTING) === 'workspace') {
+    if (folder) {
+      const relative = document.path.slice(folder.uri.path.length).replace(/^\//, '')
+      return vscode.Uri.joinPath(folder.uri, '.livedocs', 'threads', `${relative}.json`)
+    }
+    return vscode.Uri.joinPath(document, '..', `.${name}.threads.json`)
+  }
+  const id = createHash('sha256').update(document.toString()).digest('hex').slice(0, 16)
+  return vscode.Uri.joinPath((folder && roots.workspace) || roots.global, 'threads', `${name}-${id}.json`)
 }
 
 function newId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 10)}`
 }
 
-/** The comment threads of one document, persisted to its sidecar file. */
+/** The comment threads of one document, persisted to their own file. */
 export class ThreadStore {
   private threadList: Thread[] = []
   private written: string | null = null
@@ -34,8 +51,27 @@ export class ThreadStore {
 
   constructor(
     readonly document: vscode.Uri,
-    readonly file: vscode.Uri,
+    private fileUri: vscode.Uri,
   ) {}
+
+  get file(): vscode.Uri {
+    return this.fileUri
+  }
+
+  /** Switches to the threads kept in another file. Nothing is moved between the two. */
+  async relocate(file: vscode.Uri): Promise<void> {
+    await this.pending
+    if (file.toString() === this.fileUri.toString()) {
+      return
+    }
+    const hadThreads = this.threadList.length > 0
+    this.fileUri = file
+    this.threadList = []
+    this.written = null
+    if (!(await this.load()) && hadThreads) {
+      this.changed.fire()
+    }
+  }
 
   get threads(): readonly Thread[] {
     return this.threadList
@@ -45,7 +81,7 @@ export class ThreadStore {
     return this.threadList.find((thread) => thread.id === threadId)
   }
 
-  /** Reads the sidecar file. Returns true when the threads changed. */
+  /** Reads the file. Returns true when the threads changed. */
   async load(): Promise<boolean> {
     let content: string
     try {
@@ -152,34 +188,40 @@ export class ThreadStore {
   }
 }
 
-/** One store per document, kept in step with the sidecar files on disk. */
+/** One store per document, kept in step with the thread files on disk. */
 export class ThreadStores implements vscode.Disposable {
   private readonly stores = new Map<string, ThreadStore>()
   private readonly disposables: vscode.Disposable[] = []
 
-  constructor() {
-    const watcher = vscode.workspace.createFileSystemWatcher('**/{.livedocs/threads/**/*.json,.*.threads.json}')
-    const reload = (file: vscode.Uri) => {
-      for (const store of this.stores.values()) {
-        if (store.file.toString() === file.toString()) {
-          void store.load()
-        }
+  constructor(private readonly roots: StorageRoots) {
+    this.watch('**/{.livedocs/threads/**/*.json,.*.threads.json}')
+    for (const root of [roots.workspace, roots.global]) {
+      if (root) {
+        void this.watchStorage(vscode.Uri.joinPath(root, 'threads'))
       }
     }
     this.disposables.push(
-      watcher,
-      watcher.onDidChange(reload),
-      watcher.onDidCreate(reload),
-      watcher.onDidDelete(reload),
       vscode.workspace.onDidRenameFiles((event) => void this.moveThreadFiles(event.files)),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration(`liveDocs.${STORAGE_SETTING}`)) {
+          for (const store of this.stores.values()) {
+            void store.relocate(this.fileFor(store.document))
+          }
+        }
+      }),
     )
+  }
+
+  /** The file that holds a document's threads. */
+  fileFor(document: vscode.Uri): vscode.Uri {
+    return threadFileUri(document, this.roots)
   }
 
   async get(document: vscode.Uri): Promise<ThreadStore> {
     const key = document.toString()
     let store = this.stores.get(key)
     if (!store) {
-      store = new ThreadStore(document, threadFileUri(document))
+      store = new ThreadStore(document, this.fileFor(document))
       this.stores.set(key, store)
       await store.load()
     }
@@ -196,12 +238,35 @@ export class ThreadStores implements vscode.Disposable {
     }
   }
 
+  /** Reloads a store when its file is changed by something else, such as git or another window. */
+  private watch(pattern: vscode.GlobPattern): void {
+    const watcher = vscode.workspace.createFileSystemWatcher(pattern)
+    const reload = (file: vscode.Uri) => {
+      for (const store of this.stores.values()) {
+        if (store.file.toString() === file.toString()) {
+          void store.load()
+        }
+      }
+    }
+    this.disposables.push(watcher, watcher.onDidChange(reload), watcher.onDidCreate(reload), watcher.onDidDelete(reload))
+  }
+
+  private async watchStorage(folder: vscode.Uri): Promise<void> {
+    try {
+      // A folder has to exist to be watched.
+      await vscode.workspace.fs.createDirectory(folder)
+      this.watch(new vscode.RelativePattern(folder, '*.json'))
+    } catch {
+      // Without the watcher, threads are still read when a document is opened.
+    }
+  }
+
   private async moveThreadFiles(files: readonly { oldUri: vscode.Uri; newUri: vscode.Uri }[]): Promise<void> {
     for (const { oldUri, newUri } of files) {
       const existing = this.stores.get(oldUri.toString())
       await existing?.flushed()
-      const from = threadFileUri(oldUri)
-      const to = threadFileUri(newUri)
+      const from = this.fileFor(oldUri)
+      const to = this.fileFor(newUri)
       try {
         await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(to, '..'))
         await vscode.workspace.fs.rename(from, to, { overwrite: false })

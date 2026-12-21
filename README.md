@@ -54,7 +54,20 @@ The document is the Markdown file and nothing else. Live Docs writes back only t
 
 Markdown the rich editor cannot represent without losing something is shown as an editable source block and saved verbatim: front matter, HTML, paragraphs containing inline HTML, and link reference definitions.
 
-Comment threads are kept out of the document, in `.livedocs/threads/<path to document>.json` in the workspace folder, so they can be committed and shared. For a file outside the workspace they are stored beside it as `.<name>.threads.json`. A thread is attached to its passage by the quoted text and a little of the text around it. It follows the passage through edits; if the passage is deleted the thread is kept, shown without a highlight.
+A thread is attached to its passage by the quoted text and a little of the text around it. It follows the passage through edits; if the passage is deleted the thread is kept, shown without a highlight.
+
+### Where comments are stored
+
+Comment threads are kept out of the document. The `liveDocs.comments.storage` setting says where:
+
+| Value | Where | Shared? |
+| --- | --- | --- |
+| `local` (default) | VS Code's own storage for the workspace | No. Nothing is added to the workspace, and the comments stay on this machine. |
+| `workspace` | `.livedocs/threads/<path to document>.json` in the workspace folder | Yes, if you commit the folder. |
+
+To share comments with a team, set `"liveDocs.comments.storage": "workspace"` in the workspace's `.vscode/settings.json`. For a document outside the workspace, that setting stores its comments beside it as `.<name>.threads.json`.
+
+Each place keeps its own comments. Changing the setting does not move them, and switching back shows the earlier ones again.
 
 ## Developing
 

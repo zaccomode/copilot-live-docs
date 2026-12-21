@@ -142,6 +142,20 @@
           "default": "",
           "description": "Name shown on your comments. Defaults to your Git user name."
         },
+        "liveDocs.comments.storage": {
+          "type": "string",
+          "enum": [
+            "local",
+            "workspace"
+          ],
+          "default": "local",
+          "scope": "resource",
+          "enumDescriptions": [
+            "In VS Code's own storage on this machine. Nothing is added to the workspace, and the comments are not shared.",
+            "In a `.livedocs` folder in the workspace, so the comments can be committed and shared with the documents."
+          ],
+          "markdownDescription": "Where comment threads are kept. Changing this does not move existing comments: each place keeps its own."
+        },
         "liveDocs.copilot.model": {
           "type": "string",
           "default": "",
