@@ -59,7 +59,7 @@ const releaseDate = config.release_date
     const params = new URLSearchParams(location.search)
     document.body.classList.toggle('dark', params.get('theme') === 'dark')
     document.body.classList.add(params.get('theme') === 'dark' ? 'vscode-dark' : 'vscode-light')
-    const state = { text: params.has('empty') ? '' : sample, version: 1, threads: [], log: [] }
+    const state = { text: params.has('empty') ? '' : sample, version: 1, threads: [], log: [], models: ['GPT-5 mini', 'Claude Sonnet 4.5'] }
     const send = (message) => window.postMessage(message, '*')
     const id = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`
     const comment = (kind, name, body, extra = {}) => ({
@@ -102,7 +102,7 @@ const releaseDate = config.release_date
       state.log.push(message)
       switch (message.type) {
         case 'ready':
-          send({ type: 'init', sessionId: 'harness', text: state.text, version: state.version, threads: [], resourceBase: '/assets', debug: true })
+          send({ type: 'init', sessionId: 'harness', model: state.models[0], text: state.text, version: state.version, threads: [], resourceBase: '/assets', debug: true })
           break
         case 'edit':
           setText(message.text, message.id)
@@ -131,6 +131,10 @@ const releaseDate = config.release_date
           pushThreads()
           break
         case 'flush':
+          break
+        case 'chooseModel':
+          state.models.reverse()
+          send({ type: 'model', name: state.models[0] })
           break
         case 'reanchor':
           for (const { threadId, anchor } of message.anchors) {

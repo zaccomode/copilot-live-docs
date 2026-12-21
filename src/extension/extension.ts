@@ -3,7 +3,7 @@ import { userInfo } from 'node:os'
 import * as vscode from 'vscode'
 import type { DebugAction } from '../shared/protocol.ts'
 import { LiveDocEditorProvider } from './editorProvider.ts'
-import { ThreadAgent, type ModelSelector } from './threadAgent.ts'
+import { chooseModel, ThreadAgent, type ModelSelector } from './threadAgent.ts'
 import { threadFileUri, ThreadStores } from './threadStore.ts'
 import { registerTools } from './tools.ts'
 
@@ -103,7 +103,12 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
       if (event.affectsConfiguration('liveDocs.authorName')) {
         void authorName().then((name) => provider.setAuthorName(name))
       }
+      if (event.affectsConfiguration('liveDocs.copilot.model')) {
+        void provider.refreshModel()
+      }
     }),
+    vscode.lm.onDidChangeChatModels(() => void provider.refreshModel()),
+    vscode.commands.registerCommand('liveDocs.chooseModel', chooseModel),
     vscode.commands.registerCommand('liveDocs.addComment', (context: unknown) => provider.sendCommand('comment', context)),
     vscode.commands.registerCommand('liveDocs.toggleComments', () => provider.sendCommand('toggleComments')),
     vscode.commands.registerCommand('liveDocs.open', async (argument: unknown) => {
@@ -127,7 +132,10 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
   }
   return {
     debug: async (uri, action) => (await provider.session(uri)).debug(action),
-    setModelSelector: (selector) => agent.setModelSelector(selector),
+    setModelSelector: (selector) => {
+      agent.setModelSelector(selector)
+      void provider.refreshModel()
+    },
     threadFile: threadFileUri,
   }
 }

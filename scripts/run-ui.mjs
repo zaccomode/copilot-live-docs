@@ -19,6 +19,10 @@ Ship the new API by March.
 
 - [ ] Review with the team
 - [ ] Ship it
+
+## Notes
+
+${Array.from({ length: 40 }, (_, index) => `Note ${index + 1} is a line of filler that makes the document scroll.`).join('\n\n')}
 `
 
 const executable = process.env.VSCODE_PATH ?? (await downloadAndUnzipVSCode())
@@ -146,6 +150,20 @@ try {
   await page.keyboard.press('Escape')
   console.log('  ✓ the context menu has no comment entry without a selection')
 
+  // Kept so that a failure of the focus check below says what took the focus away.
+  await frame.evaluate(() => {
+    window.focusEvents = []
+    for (const type of ['focusin', 'focusout', 'mousedown', 'message']) {
+      window.addEventListener(
+        type,
+        (event) => {
+          const what = type === 'message' ? JSON.stringify(event.data).slice(0, 60) : `${event.target.tagName}.${event.target.className}`
+          window.focusEvents.push(`${Math.round(performance.now())} ${type} ${what} windowFocused=${document.hasFocus()}`)
+        },
+        true,
+      )
+    }
+  })
   // Right-click on a selection: Add Comment opens the composer.
   await paragraph.click({ clickCount: 3 })
   await paragraph.click({ button: 'right' })
@@ -156,7 +174,8 @@ try {
   await menu.filter({ hasText: 'Add Comment' }).click()
   const composer = frame.locator('.ld-card textarea')
   await composer.waitFor({ timeout: 5000 })
-  assert.equal(await frame.evaluate(() => document.activeElement?.tagName), 'TEXTAREA')
+  const focused = await frame.evaluate(() => ({ tag: document.activeElement?.tagName, events: window.focusEvents }))
+  assert.equal(focused.tag, 'TEXTAREA', `the comment box has the focus. Events before this:\n${focused.events.join('\n')}`)
   console.log('  ✓ right-click > Add Comment opens a focused comment box for the selection')
 
   await page.keyboard.type('Is March realistic?')
@@ -185,6 +204,48 @@ try {
   await page.keyboard.press('Escape')
   await draft.waitFor({ state: 'detached', timeout: 5000 })
   console.log('  ✓ the shortcut opens a comment box, and an abandoned one leaves no text behind')
+
+  // Starting a comment far down the document must not move or rewrap what is being read.
+  const note = frame.locator('.ld-prose > p', { hasText: 'Note 20 is' })
+  await note.scrollIntoViewIfNeeded()
+  await note.click({ clickCount: 3 })
+  const place = () =>
+    note.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      const input = document.querySelector('.ld-card[data-thread-id="__draft"] textarea')?.getBoundingClientRect()
+      return {
+        top: Math.round(box.top),
+        width: Math.round(box.width),
+        inputInView: input ? input.top >= 0 && input.bottom <= window.innerHeight : null,
+      }
+    })
+  const before = await place()
+  await page.keyboard.press(`${mod}+Alt+m`)
+  await draft.waitFor({ timeout: 5000 })
+  await page.waitForTimeout(500)
+  const after = await place()
+  assert.deepEqual(
+    { top: after.top, width: after.width, inputInView: after.inputInView },
+    { top: before.top, width: before.width, inputInView: true },
+    'the passage stays where it was and the comment box is in view',
+  )
+  assert.equal(await frame.evaluate(() => document.activeElement?.tagName), 'TEXTAREA')
+  console.log('  ✓ starting a comment keeps the passage in place, with the comment box in view')
+
+  // The model button asks the extension for its model picker.
+  await frame.locator('.ld-card[data-thread-id="__draft"] .ld-model-button').click()
+  const picker = page.locator('.quick-input-widget', { hasText: 'Model for Copilot replies in Live Docs' })
+  const noModels = page.locator('.notification-toast', { hasText: 'Live Docs found no language models' })
+  await picker.or(noModels).first().waitFor({ timeout: 10_000 })
+  const offered = (await picker.count()) > 0 && (await picker.isVisible())
+  if (offered) {
+    await page.keyboard.press('Escape')
+  }
+  console.log(`  ✓ the model button ${offered ? 'opens the model picker' : 'reports that no models are available (none in this test window)'}`)
+  await heading.scrollIntoViewIfNeeded()
+  await frame.locator('.ld-card[data-thread-id="__draft"] textarea').focus()
+  await page.keyboard.press('Escape')
+  await draft.waitFor({ state: 'detached', timeout: 5000 })
 
   // Typing, keyboard undo, and save.
   await heading.click()

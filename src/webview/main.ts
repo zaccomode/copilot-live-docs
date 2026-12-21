@@ -12,6 +12,14 @@ import { Toolbar } from './toolbar.ts'
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void }
 
 const ANCHOR_DELAY = 400
+/**
+ * The narrowest window in which the comments fit beside the document without
+ * narrowing it: its full width (736), the column of comments (300) and three
+ * gutters (28 each). Below this the comments float over the document instead.
+ */
+const SIDE_BY_SIDE_MIN_WIDTH = 1120
+const CARD_OFFSET = 6
+const REVEAL_MARGIN = 8
 const vscode = acquireVsCodeApi()
 
 function post(message: FromWebview): void {
@@ -38,6 +46,9 @@ class App {
   private activateNext = false
   private anchorTimer: ReturnType<typeof setTimeout> | undefined
   private layoutFrame = 0
+  private floating = false
+  /** A card to bring into view once it has been positioned. */
+  private revealCard: string | null = null
   private ready = false
   private readonly sessionId: string
 
@@ -100,6 +111,7 @@ class App {
         post({ type: 'askCopilot', threadId })
       },
       onStop: (threadId) => post({ type: 'cancel', threadId }),
+      onChooseModel: () => post({ type: 'chooseModel' }),
       onToggleResolved: () => {
         this.showResolved = !this.showResolved
         this.render()
@@ -112,16 +124,13 @@ class App {
       onNextTask: () => this.goToNextTask(),
     })
 
-    this.editorHost.addEventListener('keydown', (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === 'KeyM') {
-        event.preventDefault()
-        this.startComment()
-      }
-    })
     new ResizeObserver(() => this.scheduleLayout()).observe(this.editorHost)
+    new ResizeObserver(() => this.updateMode()).observe(this.scroller)
+    this.rail.setModel(init.model)
     document.addEventListener('visibilitychange', () => this.doc.flush())
 
     this.ready = true
+    this.updateMode()
     this.resolveRanges(true)
     this.refresh()
   }
@@ -133,6 +142,9 @@ class App {
         break
       case 'threads':
         this.setThreads(message.threads)
+        break
+      case 'model':
+        this.rail.setModel(message.name)
         break
       case 'stream':
         this.receiveStream(message.threadId, message.phase, message.text ?? '')
@@ -307,6 +319,7 @@ class App {
     this.drafting = true
     this.commentsVisible = true
     this.active = DRAFT_ID
+    this.revealCard = DRAFT_ID
     const ranges = [...this.ranges().filter((range) => range.id !== DRAFT_ID), { id: DRAFT_ID, from, to, muted: false }]
     this.dispatch({ ranges, active: DRAFT_ID })
     this.render()
@@ -348,6 +361,8 @@ class App {
       this.editorHost
         .querySelector(`.ld-thread[data-thread-id="${CSS.escape(threadId)}"]`)
         ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    } else {
+      this.revealCard = threadId
     }
   }
 
@@ -414,12 +429,52 @@ class App {
       const origin = this.editorHost.getBoundingClientRect().top
       const tops = new Map<string, number>()
       for (const range of this.ranges()) {
-        if (range.from < range.to) {
-          tops.set(range.id, this.view.coordsAtPos(range.from).top - origin)
+        if (range.from >= range.to) {
+          continue
         }
+        // A floating card opens under its passage so that it does not cover it.
+        const below = this.floating && range.id === this.active
+        tops.set(
+          range.id,
+          below
+            ? this.view.coordsAtPos(range.to, -1).bottom - origin + CARD_OFFSET
+            : this.view.coordsAtPos(range.from).top - origin,
+        )
       }
-      this.rail.layout(tops)
+      this.rail.layout(tops, this.floating)
+      if (this.revealCard !== null) {
+        this.reveal(this.revealCard)
+        this.revealCard = null
+      }
     })
+  }
+
+  private updateMode(): void {
+    const floating = this.scroller.clientWidth < SIDE_BY_SIDE_MIN_WIDTH
+    if (floating !== this.floating) {
+      this.floating = floating
+      this.page.classList.toggle('ld-narrow', floating)
+    }
+    this.scheduleLayout()
+  }
+
+  /** Scrolls just far enough to show a card, without losing sight of the passage it is on. */
+  private reveal(threadId: string): void {
+    const card = this.rail.bounds(threadId)
+    if (!card) {
+      return
+    }
+    const range = this.ranges().find((candidate) => candidate.id === threadId)
+    const passage = range && range.from < range.to ? this.view.coordsAtPos(range.from).top : card.top
+    const top = Math.min(passage, card.top)
+    const frame = this.scroller.getBoundingClientRect()
+    const down = card.bottom + REVEAL_MARGIN - frame.bottom
+    const limit = top - REVEAL_MARGIN - frame.top
+    if (down > 0) {
+      this.scroller.scrollTop += Math.min(down, limit)
+    } else if (limit < 0) {
+      this.scroller.scrollTop += limit
+    }
   }
 
   private async debug(message: DebugAction): Promise<unknown> {

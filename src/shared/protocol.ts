@@ -19,11 +19,14 @@ export type ToWebview =
       threads: Thread[]
       /** Webview URI of the document's folder, for relative images. */
       resourceBase: string
+      /** Name of the model that answers comments, when one is available. */
+      model: string | null
       debug: boolean
     }
   /** The document's text. `ack` is set on the reply to the edit with that id. */
   | { type: 'sync'; text: string; version: number; ack?: number }
   | { type: 'threads'; threads: Thread[] }
+  | { type: 'model'; name: string | null }
   | { type: 'stream'; threadId: string; phase: 'start' | 'delta' | 'end' | 'error'; text?: string }
   | { type: 'command'; command: EditorCommand }
   /** Asks the editor to send any pending changes now, before the document is saved. */
@@ -41,6 +44,7 @@ export type FromWebview =
   | { type: 'reanchor'; anchors: { threadId: string; anchor: Anchor }[] }
   | { type: 'askCopilot'; threadId: string }
   | { type: 'cancel'; threadId: string }
+  | { type: 'chooseModel' }
   | { type: 'openLink'; href: string }
   /** Every change up to the `flush` with this id is in the document. */
   | { type: 'flushed'; id: number }

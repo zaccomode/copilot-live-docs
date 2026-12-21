@@ -5,6 +5,7 @@ import { button, h, icon } from './dom.ts'
 import { DRAFT_ID } from './threadRanges.ts'
 
 const GAP = 10
+const MARKER_GAP = 4
 
 /** Copilot's reply to a thread while it is being produced. */
 export interface StreamState {
@@ -32,6 +33,7 @@ export interface RailCallbacks {
   onAskCopilot(threadId: string): void
   onStop(threadId: string): void
   onToggleResolved(): void
+  onChooseModel(): void
   onResize(): void
 }
 
@@ -82,6 +84,9 @@ export class Rail {
   private readonly header: HTMLElement
   private readonly list: HTMLElement
   private readonly observer: ResizeObserver
+  /** Where the last layout put each card, relative to the top of the rail. */
+  private readonly placed = new Map<string, { top: number; height: number }>()
+  private modelName: string | null = null
   private model: RailModel = { threads: [], draftQuote: null, active: null, streams: new Map(), showResolved: false }
 
   constructor(
@@ -153,11 +158,19 @@ export class Rail {
       }
       this.observer.observe(element)
       this.cards.set(id, { element, signature })
+      // The card has not been positioned yet, so focusing must not scroll to it.
       if (focused || (id === DRAFT_ID && !existing)) {
-        element.querySelector('textarea')?.focus()
+        element.querySelector('textarea')?.focus({ preventScroll: true })
       }
     }
+  }
 
+  /** Shows which model answers when Copilot is asked. */
+  setModel(name: string | null): void {
+    this.modelName = name
+    for (const label of this.element.querySelectorAll('.ld-model-button span')) {
+      label.textContent = this.modelLabel()
+    }
   }
 
   /** Shows the text Copilot has produced so far, without rebuilding the card. */
@@ -169,55 +182,68 @@ export class Rail {
   }
 
   focusComposer(threadId: string): void {
-    this.cards.get(threadId)?.element.querySelector('textarea')?.focus()
+    this.cards.get(threadId)?.element.querySelector('textarea')?.focus({ preventScroll: true })
+  }
+
+  /** Where a card is in the window, according to the last layout. */
+  bounds(threadId: string): { top: number; bottom: number } | null {
+    const placed = this.placed.get(threadId)
+    if (!placed) {
+      return null
+    }
+    const origin = this.list.getBoundingClientRect().top
+    return { top: origin + placed.top, bottom: origin + placed.top + placed.height }
   }
 
   /**
-   * Places each card beside its passage. `tops` gives the wanted offset of
-   * each card from the top of the rail; cards without one go to the end. Cards
-   * are pushed down to avoid overlap, except that the active card always sits
-   * exactly at its passage.
+   * Places each card at its passage. `tops` gives the wanted offset of each
+   * card from the top of the rail; cards without one go to the end. Cards are
+   * pushed down to avoid overlap, except that the active card always sits
+   * exactly where it is wanted.
+   *
+   * With `floating`, the cards are over the document, not beside it: only the
+   * active card is open, and the others are markers that it does not displace.
    */
-  layout(tops: ReadonlyMap<string, number>): void {
+  layout(tops: ReadonlyMap<string, number>, floating: boolean): void {
+    const gap = floating ? MARKER_GAP : GAP
     const items = [...this.cards.entries()]
       .map(([id, card]) => ({ id, element: card.element, wanted: tops.get(id), height: card.element.offsetHeight, top: 0 }))
       .sort((a, b) => (a.wanted ?? Number.POSITIVE_INFINITY) - (b.wanted ?? Number.POSITIVE_INFINITY))
+    type Item = (typeof items)[number]
 
-    const flow = (from: number, start: number) => {
+    const flow = (list: Item[], start: number) => {
       let next = start
-      for (let index = from; index < items.length; index += 1) {
-        const item = items[index]
-        if (!item) {
-          continue
-        }
+      for (const item of list) {
         item.top = Math.max(item.wanted ?? next, next)
-        next = item.top + item.height + GAP
+        next = item.top + item.height + gap
       }
     }
-    flow(0, this.header.offsetHeight)
-
     const activeIndex = items.findIndex((item) => item.id === this.model.active)
     const active = items[activeIndex]
-    if (active && active.wanted !== undefined && active.top > active.wanted) {
+    if (floating && active?.wanted !== undefined) {
+      flow(items.filter((item) => item !== active), 0)
       active.top = active.wanted
-      let limit = active.top - GAP
-      for (let index = activeIndex - 1; index >= 0; index -= 1) {
-        const item = items[index]
-        if (!item) {
-          continue
+    } else {
+      flow(items, 0)
+      if (active && active.wanted !== undefined && active.top > active.wanted) {
+        active.top = active.wanted
+        let limit = active.top - gap
+        for (const item of items.slice(0, activeIndex).reverse()) {
+          item.top = Math.min(item.top, limit - item.height)
+          limit = item.top - gap
         }
-        item.top = Math.min(item.top, limit - item.height)
-        limit = item.top - GAP
+        flow(items.slice(activeIndex + 1), active.top + active.height + gap)
       }
-      flow(activeIndex + 1, active.top + active.height + GAP)
     }
 
     let bottom = 0
+    this.placed.clear()
     for (const item of items) {
       item.element.style.top = `${item.top}px`
+      this.placed.set(item.id, { top: item.top, height: item.height })
       bottom = Math.max(bottom, item.top + item.height)
     }
-    this.list.style.minHeight = `${bottom + GAP}px`
+    this.list.style.minHeight = `${bottom + gap}px`
   }
 
   private buildDraft(quote: string): HTMLElement {
@@ -236,7 +262,9 @@ export class Rail {
   private buildThread(thread: Thread, active: boolean, stream: StreamState | undefined): HTMLElement {
     const resolved = thread.status === 'resolved'
     const card = h('section', {
-      class: ['ld-card', active && 'ld-card-active', resolved && 'ld-card-resolved'].filter(Boolean).join(' '),
+      class: ['ld-card', active && 'ld-card-active', resolved && 'ld-card-resolved', stream?.running && 'ld-card-busy']
+        .filter(Boolean)
+        .join(' '),
       'data-thread-id': thread.id,
     })
     card.addEventListener('click', () => {
@@ -262,7 +290,12 @@ export class Rail {
         this.callbacks.onDelete(thread.id)
       }),
     )
-    card.append(actions, h('blockquote', { class: 'ld-card-quote' }, truncate(thread.anchor.exact, active ? 240 : 90)))
+    // All that is shown of the thread while it is closed in a narrow window.
+    const marker = button({ icon: 'comment', title: 'Show this comment thread', class: 'ld-card-marker' }, (event) => {
+      event.stopPropagation()
+      this.callbacks.onActivate(thread.id)
+    })
+    card.append(marker, actions, h('blockquote', { class: 'ld-card-quote' }, truncate(thread.anchor.exact, active ? 240 : 90)))
 
     const comments = active ? thread.comments : thread.comments.slice(0, 1)
     for (const comment of comments) {
@@ -360,6 +393,10 @@ export class Rail {
     return article
   }
 
+  private modelLabel(): string {
+    return this.modelName ?? 'Choose model'
+  }
+
   private buildComposer(
     key: string,
     options: { placeholder: string; onSubmit: (body: string, askCopilot: boolean) => void; onCancel?: () => void },
@@ -415,7 +452,14 @@ export class Rail {
           options.onCancel?.()
         })
       : null
-    const composer = h('div', { class: 'ld-composer' }, textarea, h('div', { class: 'ld-composer-actions' }, ask, note, cancel))
+    const model = button(
+      { label: this.modelLabel(), title: 'The model that answers when you ask Copilot. Select to change it.', class: 'ld-link-button ld-model-button' },
+      (event) => {
+        event.stopPropagation()
+        this.callbacks.onChooseModel()
+      },
+    )
+    const composer = h('div', { class: 'ld-composer' }, textarea, h('div', { class: 'ld-composer-actions' }, ask, note, cancel, model))
     composer.addEventListener('click', (event) => event.stopPropagation())
     queueMicrotask(resize)
     return composer

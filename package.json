@@ -70,6 +70,11 @@
         "category": "Live Docs"
       },
       {
+        "command": "liveDocs.chooseModel",
+        "title": "Choose Copilot Model",
+        "category": "Live Docs"
+      },
+      {
         "command": "liveDocs.addCopilotInstructions",
         "title": "Add Copilot Instructions to Workspace",
         "category": "Live Docs"
@@ -137,10 +142,10 @@
           "default": "",
           "description": "Name shown on your comments. Defaults to your Git user name."
         },
-        "liveDocs.copilot.modelFamily": {
+        "liveDocs.copilot.model": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Copilot model family used to answer comments, for example `gpt-4o`. Leave empty to use the first model Copilot offers."
+          "markdownDescription": "Model that answers when you ask Copilot in a comment, as `vendor/id`, for example `copilot/gpt-5-mini`. Set it with **Live Docs: Choose Copilot Model**. Leave empty to use the first model Copilot offers."
         }
       }
     },

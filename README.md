@@ -20,7 +20,9 @@ Undo, redo, save and unsaved-change handling are VS Code's own, because the edit
 
 Asking Copilot in a thread needs the GitHub Copilot extension, signed in. The first time, VS Code asks whether Live Docs may use Copilot's language models. Copilot sees the document, the passage and the thread, and has one tool: replace a piece of the document's text. Its edits are ordinary edits, so undo reverts them, and each reply lists the edits it made.
 
-Set `liveDocs.copilot.modelFamily` to choose the model; by default the first model Copilot offers is used.
+To choose the model, select the model name in a comment box, or run **Live Docs: Choose Copilot Model**. The choice is saved in the `liveDocs.copilot.model` setting as `vendor/id`, for example `copilot/gpt-5-mini`; when it is empty, the first model Copilot offers is used.
+
+Live Docs cannot set a reasoning ("thinking") effort for its requests: VS Code's Language Model API has no option for it. VS Code applies the effort level configured for the model itself, which you set in Chat's model picker or under **Chat: Manage Language Models**.
 
 ### Copilot's agent
 
@@ -35,6 +37,10 @@ These tools are available to Copilot in agent mode:
 | `liveDocs_resolveThread` | Resolves or reopens a thread |
 
 Run **Live Docs: Add Copilot Instructions to Workspace** to add an instructions file that tells Copilot to keep task lists up to date and to check for comments.
+
+### Where comments appear
+
+Comments sit in the margin to the right of the document when the editor is wide enough to show them without narrowing it (about 1120px). In a narrower editor they float over the document's right edge instead: each thread is a marker beside its passage, and the open thread appears under the passage. Either way the document's text keeps its width and position when comments come and go.
 
 ## How documents are stored
 

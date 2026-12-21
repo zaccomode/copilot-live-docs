@@ -229,23 +229,45 @@ input:focus-visible {
 }
 
 .ld-page {
-  display: flex;
-  justify-content: center;
-  gap: 28px;
+  --ld-gutter: 28px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 736px) minmax(0, 1fr);
   box-sizing: border-box;
   min-height: 100%;
-  padding: 28px 28px 30vh;
+  padding: var(--ld-gutter) var(--ld-gutter) 30vh;
+}
+
+/* Comments beside the document take the right margin. The document keeps its
+   width, and moves left only when that margin is too small for them. */
+.ld-page:not(.ld-narrow):not(.ld-comments-hidden):has(> .ld-rail:not(.ld-rail-empty)) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 736px) minmax(328px, 1fr);
 }
 
 .ld-doc {
-  flex: 1 1 auto;
+  grid-column: 2;
   min-width: 0;
-  max-width: 46rem;
 }
 
 .ld-rail {
   position: relative;
-  flex: 0 0 300px;
+  grid-column: 3;
+  width: 300px;
+  margin-left: var(--ld-gutter);
+}
+
+/* In a window too narrow for that, comments float over the document's right
+   edge instead of taking its space: markers in the gutter, and the open thread
+   under its passage. */
+.ld-narrow .ld-rail {
+  position: absolute;
+  top: var(--ld-gutter);
+  right: 3px;
+  z-index: 5;
+  grid-column: auto;
+  width: min(345px, calc(100% - 6px));
+  margin: 0;
+  pointer-events: none;
 }
 
 .ld-rail.ld-rail-empty,
@@ -538,10 +560,17 @@ input:focus-visible {
 /* Comments */
 
 .ld-rail-header {
-  display: flex;
-  justify-content: flex-end;
-  min-height: 0;
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  margin-bottom: 4px;
   font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.ld-narrow .ld-rail-header {
+  right: 25px;
+  pointer-events: auto;
 }
 
 .ld-rail-list {
@@ -573,6 +602,51 @@ input:focus-visible {
 
 .ld-card-resolved {
   opacity: 0.7;
+}
+
+.ld-card-marker {
+  display: none;
+}
+
+.ld-narrow .ld-card {
+  pointer-events: auto;
+}
+
+.ld-narrow .ld-card-active {
+  right: 25px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+}
+
+.ld-narrow .ld-card:not(.ld-card-active) {
+  left: auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-color: var(--ld-highlight-line);
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.ld-narrow .ld-card:not(.ld-card-active) > :not(.ld-card-marker) {
+  display: none;
+}
+
+.ld-narrow .ld-card:not(.ld-card-active) > .ld-card-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ld-narrow .ld-card-busy:not(.ld-card-active) {
+  animation: ld-pulse 1.4s ease-in-out infinite;
 }
 
 .ld-card-actions {
@@ -765,21 +839,10 @@ input:focus-visible {
   margin-top: 6px;
 }
 
-@media (max-width: 760px) {
-  .ld-page {
-    flex-direction: column;
-    gap: 16px;
-    padding: 16px 16px 20vh;
-  }
-
-  .ld-rail {
-    flex: 0 0 auto;
-  }
-
-  .ld-card {
-    position: static;
-    margin-bottom: 10px;
-  }
+.ld-model-button {
+  margin-left: auto;
+  color: var(--ld-muted);
+  font-size: 0.9em;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -788,7 +851,8 @@ input:focus-visible {
     transition: none;
   }
 
-  .ld-thinking {
+  .ld-thinking,
+  .ld-narrow .ld-card-busy:not(.ld-card-active) {
     animation: none;
   }
 }

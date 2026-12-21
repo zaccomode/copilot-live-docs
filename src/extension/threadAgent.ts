@@ -38,13 +38,70 @@ export interface AgentReply {
   edits: AppliedEdit[]
 }
 
+const MODEL_SETTING = 'copilot.model'
+
+/** The `liveDocs.copilot.model` setting names a model as `vendor/id`. */
+function configuredModel(): { vendor: string; id: string } | null {
+  const value = vscode.workspace.getConfiguration('liveDocs').get<string>(MODEL_SETTING, '').trim()
+  const slash = value.indexOf('/')
+  return slash > 0 && slash < value.length - 1 ? { vendor: value.slice(0, slash), id: value.slice(slash + 1) } : null
+}
+
 export async function selectCopilotModel(): Promise<vscode.LanguageModelChat | undefined> {
-  const family = vscode.workspace.getConfiguration('liveDocs').get<string>('copilot.modelFamily', '').trim()
-  const models = await vscode.lm.selectChatModels(family ? { vendor: 'copilot', family } : { vendor: 'copilot' })
-  if (models.length === 0 && family) {
-    throw new AgentError(`The Copilot model family "${family}" set in liveDocs.copilot.modelFamily is not available.`)
+  const configured = configuredModel()
+  if (!configured) {
+    return (await vscode.lm.selectChatModels({ vendor: 'copilot' }))[0]
   }
-  return models[0]
+  const [model] = await vscode.lm.selectChatModels(configured)
+  if (!model) {
+    throw new AgentError(
+      `The model "${configured.vendor}/${configured.id}" set in liveDocs.copilot.model is not available. Choose another with the model button below.`,
+    )
+  }
+  return model
+}
+
+/** Lets the user pick the model that answers comments, and saves it in their settings. */
+export async function chooseModel(): Promise<void> {
+  const models = await vscode.lm.selectChatModels()
+  if (models.length === 0) {
+    void vscode.window.showWarningMessage(
+      'Live Docs found no language models. Check that GitHub Copilot is installed and signed in.',
+    )
+    return
+  }
+  const configured = configuredModel()
+  const fallback = models.find((model) => model.vendor === 'copilot')
+  const items: (vscode.QuickPickItem & { value?: string })[] = [
+    {
+      label: configured ? 'Default' : '$(check) Default',
+      description: fallback ? `the first model Copilot offers, now ${fallback.name}` : 'the first model Copilot offers',
+      value: '',
+    },
+  ]
+  let vendor = ''
+  for (const model of [...models].sort((a, b) => a.vendor.localeCompare(b.vendor))) {
+    if (model.vendor !== vendor) {
+      vendor = model.vendor
+      items.push({ label: vendor, kind: vscode.QuickPickItemKind.Separator })
+    }
+    const current = configured?.vendor === model.vendor && configured.id === model.id
+    items.push({
+      label: current ? `$(check) ${model.name}` : model.name,
+      description: model.id,
+      value: `${model.vendor}/${model.id}`,
+    })
+  }
+  const picked = await vscode.window.showQuickPick(items, {
+    title: 'Model for Copilot replies in Live Docs',
+    placeHolder: 'Choose the model that answers when you ask Copilot in a comment',
+    matchOnDescription: true,
+  })
+  if (picked?.value !== undefined) {
+    await vscode.workspace
+      .getConfiguration('liveDocs')
+      .update(MODEL_SETTING, picked.value || undefined, vscode.ConfigurationTarget.Global)
+  }
 }
 
 function describeError(error: unknown): string {
@@ -73,6 +130,15 @@ export class ThreadAgent {
   /** Replaces the model source. Used by tests. */
   setModelSelector(selector: ModelSelector): void {
     this.selectModel = selector
+  }
+
+  /** Name of the model that would answer now, or null when there is none. */
+  async modelName(): Promise<string | null> {
+    try {
+      return (await this.selectModel())?.name ?? null
+    } catch {
+      return null
+    }
   }
 
   /**

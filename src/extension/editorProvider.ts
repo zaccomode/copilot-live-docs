@@ -98,6 +98,7 @@ class EditorSession {
         this.post({
           type: 'init',
           sessionId: this.id,
+          model: this.provider.modelName,
           text,
           version: this.document.version,
           threads: [...this.store.threads],
@@ -131,6 +132,9 @@ class EditorSession {
         break
       case 'cancel':
         this.provider.cancelCopilot(this.document, message.threadId)
+        break
+      case 'chooseModel':
+        void vscode.commands.executeCommand('liveDocs.chooseModel')
         break
       case 'setResolved':
         this.store.setResolved(message.threadId, message.resolved)
@@ -206,7 +210,20 @@ export class LiveDocEditorProvider implements vscode.CustomTextEditorProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly stores: ThreadStores,
     private readonly agent: ThreadAgent,
-  ) {}
+  ) {
+    void this.refreshModel()
+  }
+
+  /** Name of the model that answers comments, as last looked up. */
+  modelName: string | null = null
+
+  /** Looks up which model answers comments and tells every open editor. */
+  async refreshModel(): Promise<void> {
+    this.modelName = await this.agent.modelName()
+    for (const session of this.sessions) {
+      session.post({ type: 'model', name: this.modelName })
+    }
+  }
 
   get debug(): boolean {
     return this.context.extensionMode === vscode.ExtensionMode.Test
