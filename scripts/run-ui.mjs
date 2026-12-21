@@ -142,6 +142,31 @@ try {
   assert.equal(await image.getAttribute('data-src'), 'assets/logo.png')
   console.log('  ✓ an image with a relative path is shown')
 
+  // Find in the document.
+  await paragraph.click()
+  await page.keyboard.press(`${mod}+f`)
+  const findBox = page.locator('.simple-find-part.visible')
+  await findBox.waitFor({ timeout: 5000 }).catch(() => {})
+  assert.equal(await findBox.count(), 1, `${mod}+F opens the find box`)
+  await page.keyboard.type('Note 33 is')
+  await page.keyboard.press('Enter')
+  const found = frame.locator('.ld-prose > p', { hasText: 'Note 33 is' })
+  await retry('the match to be scrolled into view', () =>
+    found.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      return box.top >= 0 && box.bottom <= window.innerHeight
+    }),
+  )
+  // Closing the find box hands the match back to the editor as its selection.
+  await page.keyboard.press('Escape')
+  await findBox.waitFor({ state: 'detached', timeout: 5000 })
+  assert.deepEqual(
+    await frame.evaluate(() => ({ selection: String(window.getSelection()), inEditor: document.activeElement?.classList.contains('ld-prose') })),
+    { selection: 'Note 33 is', inEditor: true },
+  )
+  console.log(`  ✓ ${mod}+F finds text, scrolls to it, and leaves it selected when closed`)
+  await page.keyboard.press(`${mod}+Home`)
+
   // Right-click without a selection: no comment entry.
   await paragraph.click()
   await paragraph.click({ button: 'right' })

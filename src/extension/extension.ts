@@ -98,7 +98,7 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
     stores,
     registerTools(stores),
     vscode.window.registerCustomEditorProvider(LiveDocEditorProvider.viewType, provider, {
-      webviewOptions: { retainContextWhenHidden: true },
+      webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true },
     }),
     vscode.workspace.onWillSaveTextDocument((event) => provider.flushBeforeSave(event)),
     vscode.workspace.onDidChangeConfiguration((event) => {

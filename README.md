@@ -16,6 +16,8 @@ Open any `.md` file, then choose **Open in Live Docs** from the editor title bar
 
 Undo, redo, save and unsaved-change handling are VS Code's own, because the editor works on the ordinary text document.
 
+`Cmd+F` / `Ctrl+F` opens VS Code's find box for the editor. It finds text only; there is no replace. Closing it leaves the match selected.
+
 ### Copilot in comment threads
 
 Asking Copilot in a thread needs the GitHub Copilot extension, signed in. The first time, VS Code asks whether Live Docs may use Copilot's language models. Copilot sees the document, the passage and the thread, and has one tool: replace a piece of the document's text. Its edits are ordinary edits, so undo reverts them, and each reply lists the edits it made.
