@@ -335,6 +335,51 @@ const tests: [string, () => Promise<void>][] = [
     },
   ],
   [
+    'starts a Copilot Chat from a thread or from one comment',
+    async () => {
+      const { uri, document } = await createDocument('handoff.md', PLAN)
+      const opened: { prompt: string; uri: string; text: string }[] = []
+      api.setChatOpener(async (prompt, attached) => {
+        opened.push({ prompt, uri: attached.toString(), text: document.getText() })
+      })
+      await editor(uri, { action: 'comment', quote: 'by March', body: 'Is March realistic?', askCopilot: false })
+      const [thread] = await until(() => readThreads(uri), (threads) => threads.length === 1, 'the thread to be saved')
+      assert.ok(thread)
+      await invokeTool('liveDocs_replyToThread', { path: 'handoff.md', threadId: thread.id, body: 'Only if QA starts now.' })
+      await until(() => editor(uri, { action: 'state' }), (state) => state.threads[0]?.comments === 2, 'the reply to show')
+
+      // Typed just before handing over: chat must get the document as the editor shows it.
+      await editor(uri, { action: 'insertText', before: 'Ship the', text: 'We ' })
+      const card = `.ld-card[data-thread-id="${thread.id}"]`
+      await editor(uri, { action: 'click', selector: `${card} .ld-chat-button` })
+      await until(() => opened.length, (count) => count === 1, 'the chat to be opened for the thread')
+      assert.equal(opened[0]?.text.includes('We Ship the **new API** by March.'), true)
+      assert.equal(opened[0]?.uri, uri.toString())
+      assert.equal(
+        opened[0]?.prompt,
+        [
+          'Pick up this comment thread on `handoff.md` (attached). Respond to the latest comment, making any changes it asks for.',
+          '',
+          'The thread is on this passage, line 7 of the document:',
+          '',
+          '> by March',
+          '',
+          `**${thread.comments[0]?.author.name}:** Is March realistic?`,
+          '',
+          '**Copilot:** Only if QA starts now.',
+          '',
+          `When you have dealt with it, post a short reply to the thread with the \`liveDocs_replyToThread\` tool (thread id \`${thread.id}\`) so the outcome is recorded beside the passage.`,
+        ].join('\n'),
+      )
+
+      await editor(uri, { action: 'click', selector: `${card} article:nth-of-type(2) .ld-comment-chat` })
+      await until(() => opened.length, (count) => count === 2, 'the chat to be opened for the comment')
+      assert.match(opened[1]?.prompt ?? '', /^Pick up this comment on `handoff\.md` \(attached\)\. Respond to it,/)
+      assert.match(opened[1]?.prompt ?? '', /\*\*Copilot:\*\* Only if QA starts now\./)
+      assert.doesNotMatch(opened[1]?.prompt ?? '', /Is March realistic/)
+    },
+  ],
+  [
     'picks up comments that another program changed on disk',
     async () => {
       const { uri } = await createDocument('disk.md', PLAN)

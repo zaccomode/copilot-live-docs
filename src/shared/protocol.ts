@@ -8,6 +8,7 @@ export type DebugAction =
   | { action: 'insertText'; text: string; before?: string }
   | { action: 'toggleTask'; index: number }
   | { action: 'comment'; quote: string; body: string; askCopilot: boolean }
+  | { action: 'click'; selector: string }
 
 export type ToWebview =
   | {
@@ -45,6 +46,8 @@ export type FromWebview =
   | { type: 'askCopilot'; threadId: string }
   | { type: 'cancel'; threadId: string }
   | { type: 'chooseModel' }
+  /** Start a Copilot Chat from the thread, or from one of its comments. */
+  | { type: 'continueInChat'; threadId: string; commentId?: string }
   | { type: 'openLink'; href: string }
   /** Every change up to the `flush` with this id is in the document. */
   | { type: 'flushed'; id: number }

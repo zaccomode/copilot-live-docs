@@ -1,8 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import * as vscode from 'vscode'
+import { findAnchor } from '../shared/anchor.ts'
+import { buildHandoffPrompt } from '../shared/handoff.ts'
 import { mergeText } from '../shared/merge.ts'
 import type { DebugAction, EditorCommand, FromWebview, ToWebview } from '../shared/protocol.ts'
 import type { Author } from '../shared/threads.ts'
+import { openCopilotChat, type ChatOpener } from './chatHandoff.ts'
 import { readText, updateText } from './documentEdits.ts'
 import { AgentError, type ThreadAgent } from './threadAgent.ts'
 import type { ThreadStore, ThreadStores } from './threadStore.ts'
@@ -135,6 +138,9 @@ class EditorSession {
         break
       case 'chooseModel':
         void vscode.commands.executeCommand('liveDocs.chooseModel')
+        break
+      case 'continueInChat':
+        void this.provider.continueInChat(this.document, this.store, message.threadId, message.commentId)
         break
       case 'setResolved':
         this.store.setResolved(message.threadId, message.resolved)
@@ -286,6 +292,46 @@ export class LiveDocEditorProvider implements vscode.CustomTextEditorProvider {
       sessions.find((session) => session.panel.active) ??
       (sessions.length === 1 ? sessions[0] : undefined)
     )
+  }
+
+  private chatOpener: ChatOpener = openCopilotChat
+
+  /** Replaces what opens the chat. Used by tests. */
+  setChatOpener(opener: ChatOpener): void {
+    this.chatOpener = opener
+  }
+
+  /** Starts a Copilot Chat from a thread, or from one of its comments, with the document attached. */
+  async continueInChat(
+    document: vscode.TextDocument,
+    store: ThreadStore,
+    threadId: string,
+    commentId?: string,
+  ): Promise<void> {
+    const thread = store.find(threadId)
+    if (!thread) {
+      return
+    }
+    // Chat reads the document, so it must hold what the editor shows.
+    await Promise.all([...this.sessions].filter((session) => session.document === document).map((session) => session.flush()))
+    const source = readText(document)
+    const prompt = buildHandoffPrompt({
+      path: vscode.workspace.asRelativePath(document.uri),
+      source,
+      thread,
+      passage: findAnchor(source, thread.anchor, { markdown: true }),
+      ...(commentId === undefined ? {} : { commentId }),
+    })
+    if (prompt === null) {
+      return
+    }
+    try {
+      await this.chatOpener(prompt, document.uri)
+    } catch (error) {
+      void vscode.window.showErrorMessage(
+        `Live Docs could not open Copilot Chat: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
   }
 
   /** Has Copilot answer a thread, streaming its reply to every editor showing the document. */

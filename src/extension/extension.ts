@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { userInfo } from 'node:os'
 import * as vscode from 'vscode'
 import type { DebugAction } from '../shared/protocol.ts'
+import type { ChatOpener } from './chatHandoff.ts'
 import { LiveDocEditorProvider } from './editorProvider.ts'
 import { chooseModel, ThreadAgent, type ModelSelector } from './threadAgent.ts'
 import { threadFileUri, ThreadStores } from './threadStore.ts'
@@ -25,6 +26,7 @@ Plans, specs and task lists in this workspace are Markdown documents that people
 export interface TestApi {
   debug(uri: vscode.Uri, action: DebugAction): Promise<unknown>
   setModelSelector(selector: ModelSelector): void
+  setChatOpener(opener: ChatOpener): void
   threadFile(uri: vscode.Uri): vscode.Uri
 }
 
@@ -136,6 +138,7 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
       agent.setModelSelector(selector)
       void provider.refreshModel()
     },
+    setChatOpener: (opener) => provider.setChatOpener(opener),
     threadFile: threadFileUri,
   }
 }

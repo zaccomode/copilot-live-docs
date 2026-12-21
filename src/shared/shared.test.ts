@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findAnchor, makeAnchor } from './anchor.ts'
+import { buildHandoffPrompt } from './handoff.ts'
 import { mergeText } from './merge.ts'
 import { scanTasks, setTaskStates, taskProgress } from './tasks.ts'
 import { computePatch } from './textPatch.ts'
@@ -115,5 +116,54 @@ describe('patch', () => {
   it('does not split surrogate pairs', () => {
     const patch = computePatch('x😀y', 'x😁y')
     expect(patch).toEqual({ start: 1, end: 3, text: '😁' })
+  })
+})
+
+describe('hand-off to chat', () => {
+  const source = '# Plan\n\nShip the **new API** by March.\n'
+  const passage = { start: source.indexOf('Ship'), end: source.indexOf('.') + 1 }
+  const comment = (id: string, kind: 'human' | 'copilot', name: string, body: string) => ({
+    id,
+    author: { kind, name },
+    body,
+    createdAt: '2026-12-21T00:00:00.000Z',
+  })
+  const thread = {
+    id: 't_1',
+    anchor: { exact: 'Ship the new API by March.', prefix: 'Plan ', suffix: '' },
+    status: 'open' as const,
+    createdAt: '2026-12-21T00:00:00.000Z',
+    comments: [comment('c_1', 'human', 'Isaac', 'Is March realistic?'), comment('c_2', 'copilot', 'Copilot', 'Only if\nQA starts now.')],
+  }
+
+  it('hands over a whole thread with its passage', () => {
+    expect(buildHandoffPrompt({ path: 'docs/plan.md', source, thread, passage })).toBe(
+      [
+        'Pick up this comment thread on `docs/plan.md` (attached). Respond to the latest comment, making any changes it asks for.',
+        '',
+        'The thread is on this passage, line 3 of the document:',
+        '',
+        '> Ship the **new API** by March.',
+        '',
+        '**Isaac:** Is March realistic?',
+        '',
+        '**Copilot:** Only if\nQA starts now.',
+        '',
+        'When you have dealt with it, post a short reply to the thread with the `liveDocs_replyToThread` tool (thread id `t_1`) so the outcome is recorded beside the passage.',
+      ].join('\n'),
+    )
+  })
+
+  it('hands over one comment without the rest of the thread', () => {
+    const prompt = buildHandoffPrompt({ path: 'plan.md', source, thread, passage, commentId: 'c_1' }) ?? ''
+    expect(prompt).toContain('Pick up this comment on `plan.md` (attached). Respond to it,')
+    expect(prompt).toContain('**Isaac:** Is March realistic?')
+    expect(prompt).not.toContain('QA starts now')
+    expect(buildHandoffPrompt({ path: 'plan.md', source, thread, passage, commentId: 'gone' })).toBeNull()
+  })
+
+  it('quotes the remembered text when the passage has been removed', () => {
+    const prompt = buildHandoffPrompt({ path: 'plan.md', source: '# Plan\n', thread, passage: null }) ?? ''
+    expect(prompt).toContain('The thread was on a passage that is no longer in the document. It read:\n\n> Ship the new API by March.')
   })
 })

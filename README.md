@@ -24,6 +24,12 @@ To choose the model, select the model name in a comment box, or run **Live Docs:
 
 Live Docs cannot set a reasoning ("thinking") effort for its requests: VS Code's Language Model API has no option for it. VS Code applies the effort level configured for the model itself, which you set in Chat's model picker or under **Chat: Manage Language Models**.
 
+### Continuing in Copilot Chat
+
+A thread answers small questions and makes small edits. For anything bigger, hand it to Copilot Chat: the chat button at the top of a thread starts a chat from the whole thread, and the one that appears when you point at a comment starts a chat from that comment alone.
+
+A new chat opens with the document attached and a message already typed in: the passage, the comments, and a request to post the outcome back to the thread. It is not sent, so you can add to it and pick the chat mode and model first. Use agent mode if you want Copilot to edit files or reply in the thread.
+
 ### Copilot's agent
 
 These tools are available to Copilot in agent mode:

@@ -34,6 +34,8 @@ export interface RailCallbacks {
   onStop(threadId: string): void
   onToggleResolved(): void
   onChooseModel(): void
+  /** Start a Copilot Chat from the thread, or from one of its comments. */
+  onContinueInChat(threadId: string, commentId?: string): void
   onResize(): void
 }
 
@@ -277,6 +279,13 @@ export class Rail {
       'div',
       { class: 'ld-card-actions' },
       button(
+        { icon: 'chat-sparkle', title: 'Continue this thread in Copilot Chat', class: 'ld-icon-button ld-chat-button' },
+        (event) => {
+          event.stopPropagation()
+          this.callbacks.onContinueInChat(thread.id)
+        },
+      ),
+      button(
         resolved
           ? { icon: 'issue-reopened', title: 'Reopen thread', class: 'ld-icon-button' }
           : { icon: 'check', title: 'Resolve thread', class: 'ld-icon-button' },
@@ -298,8 +307,16 @@ export class Rail {
     card.append(marker, actions, h('blockquote', { class: 'ld-card-quote' }, truncate(thread.anchor.exact, active ? 240 : 90)))
 
     const comments = active ? thread.comments : thread.comments.slice(0, 1)
+    // With a single comment, the thread's own button does the same thing.
+    const perComment = active && thread.comments.length > 1
     for (const comment of comments) {
-      card.append(this.buildComment(comment, active))
+      card.append(
+        this.buildComment(
+          comment,
+          active,
+          perComment ? () => this.callbacks.onContinueInChat(thread.id, comment.id) : undefined,
+        ),
+      )
     }
     const hiddenCount = thread.comments.length - comments.length
     if (hiddenCount > 0) {
@@ -359,7 +376,7 @@ export class Rail {
     )
   }
 
-  private buildComment(comment: Comment, expanded: boolean): HTMLElement {
+  private buildComment(comment: Comment, expanded: boolean, continueInChat?: () => void): HTMLElement {
     const copilot = comment.author.kind === 'copilot'
     const body = copilot
       ? renderMarkdown(comment.body)
@@ -370,6 +387,17 @@ export class Rail {
       this.buildCommentHead(comment.author.name, copilot, relativeTime(comment.createdAt)),
       body,
     )
+    if (continueInChat) {
+      article.firstElementChild?.append(
+        button(
+          { icon: 'chat-sparkle', title: 'Start a Copilot Chat from this comment', class: 'ld-icon-button ld-comment-chat' },
+          (event) => {
+            event.stopPropagation()
+            continueInChat()
+          },
+        ),
+      )
+    }
     if (expanded && comment.edits && comment.edits.length > 0) {
       const count = comment.edits.length
       const details = h(

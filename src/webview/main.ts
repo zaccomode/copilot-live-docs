@@ -112,6 +112,8 @@ class App {
       },
       onStop: (threadId) => post({ type: 'cancel', threadId }),
       onChooseModel: () => post({ type: 'chooseModel' }),
+      onContinueInChat: (threadId, commentId) =>
+        post({ type: 'continueInChat', threadId, ...(commentId === undefined ? {} : { commentId }) }),
       onToggleResolved: () => {
         this.showResolved = !this.showResolved
         this.render()
@@ -510,6 +512,14 @@ class App {
         this.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, positions.from, positions.to)))
         this.startComment()
         this.createThread(message.body, message.askCopilot)
+        break
+      }
+      case 'click': {
+        const element = document.querySelector<HTMLElement>(message.selector)
+        if (!element) {
+          return { error: `Nothing in the editor matches ${message.selector}` }
+        }
+        element.click()
         break
       }
       case 'state':

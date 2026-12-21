@@ -256,16 +256,22 @@ input:focus-visible {
   margin-left: var(--ld-gutter);
 }
 
-/* In a window too narrow for that, comments float over the document's right
-   edge instead of taking its space: markers in the gutter, and the open thread
-   under its passage. */
+/* In a window too narrow for that, comments float instead of taking the
+   document's space: a marker for each thread in the right gutter, and the open
+   thread under its passage. The gutter is always there, wide enough for the
+   markers to clear the scrollbar, so the text does not rewrap when a comment
+   appears. */
+.ld-page.ld-narrow {
+  padding-right: 46px;
+}
+
 .ld-narrow .ld-rail {
   position: absolute;
   top: var(--ld-gutter);
-  right: 3px;
+  right: 18px;
   z-index: 5;
   grid-column: auto;
-  width: min(345px, calc(100% - 6px));
+  width: min(345px, calc(100% - 24px));
   margin: 0;
   pointer-events: none;
 }
@@ -684,6 +690,17 @@ input:focus-visible {
   align-items: center;
   gap: 5px;
   margin-bottom: 2px;
+}
+
+.ld-comment-chat {
+  margin: -3px -4px -3px auto;
+  padding: 3px;
+  opacity: 0;
+}
+
+.ld-comment:hover .ld-comment-chat,
+.ld-comment-chat:focus-visible {
+  opacity: 1;
 }
 
 .ld-comment-author {

@@ -1,5 +1,5 @@
 // Drives a real VS Code window to check what the in-process tests cannot reach:
-// the right-click menu, keyboard shortcuts, images, dialogs and saving. Run with `pnpm test:ui`.
+// the right-click menu, keyboard shortcuts, images, dialogs, saving and Copilot Chat. Run with `pnpm test:ui`.
 // Set LIVE_DOCS_VSIX to a packaged .vsix to check the installed extension instead of the working tree.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
@@ -269,7 +269,28 @@ try {
   assert.equal(saved, plan.replace('- [ ] Review', '- [x] Review'))
   console.log('  ✓ ticking a task and saving changes one character on disk')
 
-  // New Document, through the command palette and the save dialog.
+  // Continue in Chat, against VS Code's real chat view.
+  await heading.scrollIntoViewIfNeeded()
+  const marker = frame.getByRole('button', { name: 'Show this comment thread' })
+  if ((await marker.count()) > 0) {
+    await marker.first().click()
+  }
+  await frame.locator('.ld-card-active .ld-chat-button').click()
+  const chatInput = page.locator('.interactive-input-part .monaco-editor .view-lines').first()
+  await retry('the chat input to hold the hand-off', async () =>
+    (await chatInput.textContent()).replace(/\u00a0/g, ' ').includes('Pick up this comment on `plan.md` (attached).'),
+  )
+  const chat = (await page.locator('.interactive-input-part').first().innerText()).replace(/\u00a0/g, ' ')
+  assert.ok(chat.includes('Is March realistic?'), `the chat input has the comment:\n${chat}`)
+  assert.equal(
+    await page.locator('.interactive-input-part .chat-attached-context-attachment', { hasText: 'plan.md' }).count(),
+    1,
+    'the document is attached to the chat',
+  )
+  // `interactive-request` is the class VS Code puts on a message once it has been sent.
+  assert.equal(await page.locator('.interactive-request').count(), 0, 'nothing has been sent')
+  console.log('  ✓ Continue in Chat opens a new Copilot Chat with the thread typed in, the document attached, unsent')
+
   const created = join(workspace, 'notes.md')
   const quickInput = page.locator('.quick-input-widget input.input').filter({ visible: true })
   await page.keyboard.press('F1')
